@@ -1,0 +1,20 @@
+{
+  "name": "order-processing-system",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "frontend"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev:gateway": "npm run dev -w services/api-gateway",
+    "dev:users": "npm run dev -w services/user-service",
+    "dev:orders": "npm run dev -w services/order-service",
+    "dev:inventory": "npm run dev -w services/inventory-service",
+    "dev:payments": "npm run dev -w services/payment-service",
+    "dev:notifications": "npm run dev -w services/notification-service",
+    "dev:anomaly": "npm run dev -w services/anomaly-service"
+  }
+}
