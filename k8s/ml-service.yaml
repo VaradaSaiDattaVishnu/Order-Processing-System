@@ -1,0 +1,70 @@
+# ML Service (Python / scikit-learn Isolation Forest)
+# Trains an anomaly model from real order history and scores orders on demand.
+# A small PVC persists the trained model across restarts (it also retrains on
+# a schedule and on startup, so the volume is an optimisation, not a hard need).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml-service
+  namespace: order-processing
+  labels: { app: ml-service }
+spec:
+  replicas: 1                      # single writer to the model volume
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: ml-service }
+  template:
+    metadata:
+      labels: { app: ml-service }
+    spec:
+      containers:
+        - name: ml-service
+          image: ml-service:latest
+          ports: [{ containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: app-config }
+          env:
+            - { name: PORT, value: "8000" }
+            - { name: MONGODB_DB, value: "orderprocessing" }
+            - { name: MIN_TRAINING_SAMPLES, value: "50" }
+            - { name: RETRAIN_INTERVAL_SECONDS, value: "1800" }
+            - { name: ENABLE_SCHEDULER, value: "true" }
+            - { name: MODEL_PATH, value: "/models/model.joblib" }
+          volumeMounts:
+            - { name: model-store, mountPath: /models }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 20      # allow time for first training
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 40
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "200m", memory: "256Mi" }
+            limits: { cpu: "1000m", memory: "1Gi" }
+      volumes:
+        - name: model-store
+          persistentVolumeClaim:
+            claimName: ml-model-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-model-pvc
+  namespace: order-processing
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-service
+  namespace: order-processing
+spec:
+  selector: { app: ml-service }
+  ports: [{ port: 8000, targetPort: 8000 }]
+  type: ClusterIP

@@ -1,0 +1,30 @@
+# ConfigMap: Externalized configuration
+# INTERVIEW: "We separate config from code. Environment-specific values
+# (DB URIs, queue URIs) live in ConfigMaps/Secrets, not in the image.
+# Same image runs in dev, staging, and prod — only the config changes."
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: order-processing
+data:
+  MONGODB_URI: "mongodb://mongo:27017/orderprocessing"
+  RABBITMQ_URI: "amqp://guest:guest@rabbitmq:5672"
+  REDIS_URI: "redis://redis:6379"
+  NODE_ENV: "production"
+---
+# SECURITY: rotate this before any real deployment. The gateway and
+# user-service run with NODE_ENV=production and will REFUSE TO START if
+# JWT_SECRET is empty or left as the well-known "super-secret-key-..." default.
+# Generate one with:
+#   kubectl -n order-processing create secret generic app-secrets \
+#     --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
+#     --dry-run=client -o yaml | kubectl apply -f -
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secrets
+  namespace: order-processing
+type: Opaque
+stringData:
+  JWT_SECRET: "CHANGE-ME-generate-a-strong-random-secret-before-deploy"

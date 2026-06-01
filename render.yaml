@@ -1,0 +1,141 @@
+# Render Blueprint — deploy the whole system from GitHub.
+#
+# New > Blueprint > connect this repo. Render reads this file and provisions
+# everything below. You only need to provide two external connection strings
+# (Render has managed Redis, but not MongoDB or RabbitMQ):
+#
+#   MONGODB_URI   → a free MongoDB Atlas M0 cluster   (cloud.mongodb.com)
+#   RABBITMQ_URI  → a free CloudAMQP "Little Lemur"    (cloudamqp.com)
+#
+# Set those on the api-gateway service when prompted (they're marked
+# sync:false). All services share one generated JWT_SECRET and the managed
+# Redis connection string automatically.
+#
+# NOTE: the event-consumer services must stay always-on, so use an instance
+# type that does not sleep (Render's paid "starter" or above). For a purely
+# local, zero-cost, fully-working run, prefer `docker compose up` — see DEPLOY.md.
+
+services:
+  # ── Managed Redis ──────────────────────────────────────────
+  - type: keyvalue
+    name: order-redis
+    plan: free
+    ipAllowList: []        # internal-only
+
+  # ── Public: API Gateway ────────────────────────────────────
+  - type: web
+    name: api-gateway
+    runtime: docker
+    dockerfilePath: services/api-gateway/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - { key: PORT, value: "3000" }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: MONGODB_URI, sync: false }
+      - { key: RABBITMQ_URI, sync: false }
+      - { key: REDIS_URI, fromService: { type: keyvalue, name: order-redis, property: connectionString } }
+      - { key: USER_SERVICE_URL, value: "http://user-service:3001" }
+      - { key: ORDER_SERVICE_URL, value: "http://order-service:3002" }
+      - { key: INVENTORY_SERVICE_URL, value: "http://inventory-service:3003" }
+      - { key: PAYMENT_SERVICE_URL, value: "http://payment-service:3004" }
+      - { key: NOTIFICATION_SERVICE_URL, value: "http://notification-service:3005" }
+
+  # ── Public: Frontend ───────────────────────────────────────
+  - type: web
+    name: frontend
+    runtime: docker
+    dockerfilePath: Dockerfile
+    dockerContext: ./frontend
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3007" }
+      - { key: API_GATEWAY_URL, fromService: { type: web, name: api-gateway, property: hostport } }
+
+  # ── Internal services ──────────────────────────────────────
+  - type: pserv
+    name: user-service
+    runtime: docker
+    dockerfilePath: services/user-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3001" }
+      - { key: MONGODB_URI, fromService: { type: web, name: api-gateway, envVarKey: MONGODB_URI } }
+      - { key: RABBITMQ_URI, fromService: { type: web, name: api-gateway, envVarKey: RABBITMQ_URI } }
+      - { key: JWT_SECRET, fromService: { type: web, name: api-gateway, envVarKey: JWT_SECRET } }
+
+  - type: pserv
+    name: order-service
+    runtime: docker
+    dockerfilePath: services/order-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3002" }
+      - { key: MONGODB_URI, fromService: { type: web, name: api-gateway, envVarKey: MONGODB_URI } }
+      - { key: RABBITMQ_URI, fromService: { type: web, name: api-gateway, envVarKey: RABBITMQ_URI } }
+      - { key: REDIS_URI, fromService: { type: keyvalue, name: order-redis, property: connectionString } }
+
+  - type: pserv
+    name: inventory-service
+    runtime: docker
+    dockerfilePath: services/inventory-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3003" }
+      - { key: MONGODB_URI, fromService: { type: web, name: api-gateway, envVarKey: MONGODB_URI } }
+      - { key: RABBITMQ_URI, fromService: { type: web, name: api-gateway, envVarKey: RABBITMQ_URI } }
+
+  - type: pserv
+    name: payment-service
+    runtime: docker
+    dockerfilePath: services/payment-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3004" }
+      - { key: MONGODB_URI, fromService: { type: web, name: api-gateway, envVarKey: MONGODB_URI } }
+      - { key: RABBITMQ_URI, fromService: { type: web, name: api-gateway, envVarKey: RABBITMQ_URI } }
+
+  - type: pserv
+    name: notification-service
+    runtime: docker
+    dockerfilePath: services/notification-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3005" }
+      - { key: RABBITMQ_URI, fromService: { type: web, name: api-gateway, envVarKey: RABBITMQ_URI } }
+
+  - type: pserv
+    name: ml-service
+    runtime: docker
+    dockerfilePath: services/ml-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: ml-model
+      mountPath: /app/models
+      sizeGB: 1
+    envVars:
+      - { key: PORT, value: "8000" }
+      - { key: MONGODB_URI, fromService: { type: web, name: api-gateway, envVarKey: MONGODB_URI } }
+      - { key: MONGODB_DB, value: "orderprocessing" }
+      - { key: REDIS_URI, fromService: { type: keyvalue, name: order-redis, property: connectionString } }
+      - { key: MIN_TRAINING_SAMPLES, value: "50" }
+      - { key: ENABLE_SCHEDULER, value: "true" }
+
+  - type: pserv
+    name: anomaly-service
+    runtime: docker
+    dockerfilePath: services/anomaly-service/Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - { key: PORT, value: "3006" }
+      - { key: RABBITMQ_URI, fromService: { type: web, name: api-gateway, envVarKey: RABBITMQ_URI } }
+      - { key: ML_SERVICE_URL, value: "http://ml-service:8000" }

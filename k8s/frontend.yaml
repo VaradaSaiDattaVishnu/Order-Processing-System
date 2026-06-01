@@ -1,0 +1,44 @@
+# Frontend (Next.js dashboard) — public-facing.
+# Proxies /api/* to the API Gateway server-side via API_GATEWAY_URL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: order-processing
+  labels: { app: frontend }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      containers:
+        - name: frontend
+          image: frontend:latest
+          ports: [{ containerPort: 3007 }]
+          env:
+            - { name: PORT, value: "3007" }
+            - { name: API_GATEWAY_URL, value: "http://api-gateway:3000" }
+          readinessProbe:
+            httpGet: { path: /, port: 3007 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: 3007 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: order-processing
+spec:
+  selector: { app: frontend }
+  ports: [{ port: 80, targetPort: 3007 }]
+  type: LoadBalancer        # public entry point for the dashboard
