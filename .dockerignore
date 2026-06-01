@@ -1,0 +1,19 @@
+node_modules
+dist
+.git
+.env
+*.log
+.DS_Store
+
+# Frontend builds from its own context (./frontend); exclude from backend/ML builds.
+frontend
+k8s
+.claude
+*.md
+
+# Python (ml-service) local artifacts — never needed in an image build context.
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+services/ml-service/models/*.joblib
