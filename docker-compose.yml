@@ -189,12 +189,13 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # Baked into the build — Next resolves /api/* rewrites at build time.
+        API_GATEWAY_URL: http://api-gateway:3000
     ports:
       - "3007:3007"
     environment:
       - PORT=3007
-      # Next proxies /api/* to the gateway server-side (no browser CORS).
-      - API_GATEWAY_URL=http://api-gateway:3000
     depends_on:
       - api-gateway
     restart: unless-stopped
