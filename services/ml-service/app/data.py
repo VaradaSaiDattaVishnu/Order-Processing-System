@@ -143,27 +143,45 @@ def generate_synthetic_orders(n: int = 800, seed: int = 42) -> List[Dict[str, An
     orders: List[Dict[str, Any]] = []
     n_users = max(10, n // 20)
 
+    # Realistic catalog price points, so the cold-start baseline matches a
+    # normal electronics store (single high-ticket items like a $600 monitor
+    # or $1000 laptop are NORMAL, not anomalies).
+    price_pool = np.array(
+        [19.99, 29.99, 49.99, 79.99, 129.99, 149.99, 199.99, 299.99,
+         499.99, 599.99, 999.99]
+    )
+
     for k in range(n):
         user_id = f"seed-user-{int(rng.integers(0, n_users))}"
-        # ~95% normal, ~5% anomalous to give the forest some spread.
-        is_anom = rng.random() < 0.05
+        # ~94% normal, ~6% anomalous to give the forest some spread.
+        is_anom = rng.random() < 0.06
 
         if is_anom:
-            amount = float(rng.lognormal(mean=8.5, sigma=0.6))   # large orders
-            qty = int(rng.integers(8, 40))
-            hour = int(rng.integers(0, 5))                        # odd hours
+            # Bulk purchase (many units of pricey items) at an odd hour.
+            n_lines = int(rng.integers(1, 3))
+            lines = [
+                (float(rng.choice(price_pool[-5:])), int(rng.integers(12, 60)))
+                for _ in range(n_lines)
+            ]
+            hour = int(rng.integers(0, 5))
         else:
-            amount = float(rng.lognormal(mean=4.6, sigma=0.7))   # ~$100 median
-            qty = int(rng.integers(1, 6))
-            hour = int(np.clip(rng.normal(14, 4), 8, 22))         # business hours
+            # 1-3 ordinary line items, 1-3 units each, during business hours.
+            n_lines = int(rng.integers(1, 4))
+            lines = [
+                (float(rng.choice(price_pool)), int(rng.integers(1, 4)))
+                for _ in range(n_lines)
+            ]
+            hour = int(np.clip(rng.normal(14, 4), 8, 22))
 
+        amount = float(sum(p * q for p, q in lines))
         days_ago = float(rng.uniform(0, 30))
-        ts = now - timedelta(days=days_ago, hours=24 - hour)
-        ts = ts.replace(hour=hour, minute=int(rng.integers(0, 60)))
-
-        unit = amount / max(qty, 1)
-        items = [{"productId": f"p{int(rng.integers(0, 50))}", "name": "item",
-                  "quantity": qty, "price": round(unit, 2)}]
+        ts = (now - timedelta(days=days_ago)).replace(
+            hour=hour, minute=int(rng.integers(0, 60)), second=0, microsecond=0
+        )
+        items = [
+            {"productId": f"p{i}", "name": "item", "quantity": q, "price": round(p, 2)}
+            for i, (p, q) in enumerate(lines)
+        ]
         orders.append(
             {
                 "userId": user_id,
