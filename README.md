@@ -26,6 +26,10 @@ for fraud/anomaly by a dedicated machine-learning service.
                        MongoDB · Redis  (shared infrastructure)
 ```
 
+> 📐 **[Architecture & design decisions](docs/ARCHITECTURE.md)** — how it's built,
+> how it deploys, and *why* each choice was made (microservices, event-driven saga,
+> Isolation Forest, the polyglot ML service, the deploy pipeline, and the tradeoffs).
+
 ## ✨ The highlight: real ML anomaly detection
 
 Earlier this repo "detected anomalies" with a TensorFlow.js network **trained on
@@ -117,7 +121,9 @@ CI runs both on every push — see `.github/workflows/ci.yml`.
 
 ## Deployment
 
-Three supported paths — see [`DEPLOY.md`](DEPLOY.md) for full details.
+Three supported paths — see [`DEPLOY.md`](DEPLOY.md) for step-by-step instructions
+and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#4-how-deployment-works) for how the
+build/deploy pipeline works and why it's structured this way.
 
 1. **Docker Compose** — one command, the whole stack. Fully self-contained.
 2. **Kubernetes** — complete manifests in `k8s/` (Deployments, Services, HPA,
